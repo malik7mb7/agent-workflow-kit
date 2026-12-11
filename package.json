@@ -1,0 +1,43 @@
+{
+  "name": "agent-workflow-kit",
+  "version": "0.1.0",
+  "description": "Plain Markdown files that let several AI coding agents share work safely: a session handoff, a task board, a readable memory, requirements split into tasks, and a daily schedule.",
+  "keywords": [
+    "ai-agents",
+    "coding-agents",
+    "agents-md",
+    "claude-code",
+    "codex",
+    "cursor",
+    "handoff",
+    "task-board",
+    "kanban",
+    "memory",
+    "markdown",
+    "multi-agent",
+    "cli"
+  ],
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "author": "malik7mb7",
+  "homepage": "https://github.com/malik7mb7/agent-workflow-kit#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/malik7mb7/agent-workflow-kit.git"
+  },
+  "bin": {
+    "agent-workflow": "bin/agent-workflow.mjs"
+  },
+  "files": [
+    "bin/",
+    "src/"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\" \"scripts/*.test.mjs\"",
+    "readme:check": "node scripts/readme-check.mjs README.md"
+  }
+}
