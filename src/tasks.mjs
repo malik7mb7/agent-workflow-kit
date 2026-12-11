@@ -154,7 +154,7 @@ function checkStatus(status) {
 }
 
 /** Add a task. The id is reserved under a lock, so two agents never get the same id. */
-export async function addTask(p, { title, priority, depends = [], tags = [], note = "", body = "", source = "", agent = "", when = new Date() }) {
+export async function addTask(p, { title, priority, depends = [], tags = [], note = "", body = "", source = "", agent = "", when = new Date(), board = true }) {
   const clean = oneLine(title, "Title");
   if (!clean) throw new WorkflowError("A task needs a title.", EXIT.USAGE);
   refuseSecrets([clean, note, body, tags.join(" ")].join("\n"), "task");
@@ -184,7 +184,7 @@ export async function addTask(p, { title, priority, depends = [], tags = [], not
       return t;
     }
   }, { agent });
-  await writeBoard(p);
+  if (board) await writeBoard(p);
   return task;
 }
 
@@ -192,7 +192,7 @@ export async function addTask(p, { title, priority, depends = [], tags = [], not
  * Change one task under its lock. `change(task)` edits the task in place.
  * expectRev makes the change fail if someone else changed the task since you read it.
  */
-export async function updateTask(p, id, change, { agent = "", expectRev, when = new Date() } = {}) {
+export async function updateTask(p, id, change, { agent = "", expectRev, when = new Date(), board = true } = {}) {
   const file = findTaskFile(p, id);
   const result = await updateFile(file, async (text) => {
     const task = parseTask(text, file);
@@ -209,7 +209,7 @@ export async function updateTask(p, id, change, { agent = "", expectRev, when = 
     task.updated = isoStamp(when);
     return { text: serializeTask(task), task };
   }, { agent });
-  await writeBoard(p);
+  if (board) await writeBoard(p);
   return result.task;
 }
 
@@ -249,6 +249,11 @@ export async function moveTask(p, id, status, { agent, force = false, expectRev,
       throw new WorkflowError(`${task.id} belongs to ${task.owner}. Only the owner can move it (or use --force).`, EXIT.CONFLICT);
     }
     if (task.status === to) return false;
+    // Starting work follows the same rule as claim: every task in depends must be done.
+    if (to === "doing" && !force) {
+      const waiting = blockers(p, task);
+      if (waiting.length) throw new WorkflowError(`${task.id} waits for ${waiting.join(", ")}. Finish those first, or use --force.`, EXIT.CONFLICT);
+    }
     if (to === "todo") task.owner = "";
     else if (!task.owner) task.owner = agent;
     task.status = to;

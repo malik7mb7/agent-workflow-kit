@@ -172,12 +172,12 @@ test("a hand-written body is kept byte for byte, including CRLF and a BOM", asyn
   const p = await project(t);
   const body = "Context: see the issue tracker.\r\nowner: this line is prose, not a field\r\n\r\n  indented   text  \r\n\r\n\r\nend\r\n\r\n";
   const file = join(p.tasks, "T-0001-hand.md");
-  writeFileSync(file, `﻿# T-0001: Made by hand\r\n\r\n${body}`);
+  writeFileSync(file, `\uFEFF# T-0001: Made by hand\r\n\r\n${body}`);
   const parsed = getTask(p, 1);
   assert.equal(parsed.owner, "", "a block without a known field is body text");
   await claimTask(p, "1", { agent: "a1" });
   const after = readFileSync(file, "utf8");
-  assert.ok(after.startsWith("﻿# T-0001: Made by hand\r\n\r\nstatus: doing\r\nowner: a1\r\n"));
+  assert.ok(after.startsWith("\uFEFF# T-0001: Made by hand\r\n\r\nstatus: doing\r\nowner: a1\r\n"));
   assert.ok(after.endsWith(`\r\n\r\n${body}`), JSON.stringify(after));
 });
 
@@ -263,9 +263,9 @@ test("a hand-made HANDOFF.md keeps its own headings in the intro", async (t) => 
 
 test("a memory file with CRLF line endings and a BOM keeps them", async (t) => {
   const p = await project(t);
-  writeFileSync(p.memory, "﻿# Memory\r\n\r\n## Build\r\n\r\n- old fact\r\n");
+  writeFileSync(p.memory, "\uFEFF# Memory\r\n\r\n## Build\r\n\r\n- old fact\r\n");
   await addFact(p, { text: "new fact", topic: "Build", agent: "a1", when: WHEN });
-  assert.equal(readFileSync(p.memory, "utf8"), "﻿# Memory\r\n\r\n## Build\r\n\r\n- old fact\r\n- new fact _(2026-12-11, a1)_\r\n");
+  assert.equal(readFileSync(p.memory, "utf8"), "\uFEFF# Memory\r\n\r\n## Build\r\n\r\n- old fact\r\n- new fact _(2026-12-11, a1)_\r\n");
 });
 
 test("line counting matches an editor and check warns only past 200 lines", async (t) => {

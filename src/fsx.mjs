@@ -38,7 +38,7 @@ function readRaw(file) {
 
 /** Read a UTF-8 text file. Returns "" when it does not exist. Line endings become \n and a BOM is removed. */
 export function readText(file) {
-  return readRaw(file).replace(/^﻿/, "").replace(/\r\n/g, "\n");
+  return readRaw(file).replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
 }
 
 function unlinkQuiet(file) {
@@ -174,9 +174,21 @@ export async function withLock(file, fn, { timeoutMs = WAIT_MS, staleMs = STALE_
     await sleep(wait + Math.floor(Math.random() * wait));
     wait = Math.min(wait * 2, 100);
   }
+  // Keep the lock's time fresh while fn runs, so a long hold (a large plan split) is not
+  // taken for a left-behind lock. Only a lock that is still ours is rewritten.
+  const heartbeat = setInterval(() => {
+    try {
+      const raw = readRaw(lockFile);
+      if (!raw.includes(token)) return;
+      const info = JSON.parse(raw);
+      writeFileSync(lockFile, JSON.stringify({ ...info, time: Date.now() }));
+    } catch {}
+  }, Math.max(10, Math.floor(staleMs / 3)));
+  heartbeat.unref?.();
   try {
     return await fn();
   } finally {
+    clearInterval(heartbeat);
     // Remove the lock only if it is still ours.
     try {
       if (readRaw(lockFile).includes(token)) await retry(() => unlinkSync(lockFile), 20);
@@ -192,13 +204,13 @@ export async function withLock(file, fn, { timeoutMs = WAIT_MS, staleMs = STALE_
 export async function updateFile(file, change, options = {}) {
   return withLock(file, async () => {
     const raw = readRaw(file);
-    const bom = raw.startsWith("﻿");
+    const bom = raw.startsWith("\uFEFF");
     const crlf = raw.includes("\r\n");
-    const before = raw.replace(/^﻿/, "").replace(/\r\n/g, "\n");
+    const before = raw.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
     const result = await change(before);
     const text = result && typeof result === "object" ? result.text : result;
     if (text != null && text !== before) {
-      const out = (bom ? "﻿" : "") + (crlf ? text.replace(/\r?\n/g, "\r\n") : text);
+      const out = (bom ? "\uFEFF" : "") + (crlf ? text.replace(/\r?\n/g, "\r\n") : text);
       await atomicWrite(file, out);
     }
     return result;

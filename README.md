@@ -25,12 +25,12 @@ When Claude Code, Codex, Cursor, Gemini CLI or Aider work on the same project, e
 - Windows, macOS or Linux.
 - All agents must see the same `agent-work/` folder on one file system.
 
-> **Status:** version 0.1.0, not published to npm yet. Install it from a clone of this repository.
+> **Status:** version 0.1.0, not published to npm yet. Install it from a clone of this repository. The tests pass in CI on Ubuntu, Windows and macOS with Node.js 22 and 24.
 
 ## Install
 
 ```bash
-git clone https://github.com/malik7mb7/agent-workflow-kit.git
+git clone --branch v0.1.0 https://github.com/malik7mb7/agent-workflow-kit.git
 cd agent-workflow-kit
 npm link
 agent-workflow --version
@@ -166,7 +166,7 @@ The examples below continue the quick start project. They were run with a fixed 
 
 Each task is one file in `agent-work/tasks/`. `agent-work/BOARD.md` is generated from those files after every change.
 
-A task is ready when its status is `todo`, nobody else owns it, and every task in `depends` is `done`. `task next` picks the ready task with the highest priority, then the lowest id. An agent that already owns a task in `doing` gets that task back, with or without `--claim`, so each agent works on one task at a time.
+A task is ready when its status is `todo`, nobody else owns it, and every task in `depends` is `done`. `task claim` and `task move <id> doing` refuse a task that still waits for another one (exit code 4) unless you add `--force`. `task next` picks the ready task with the highest priority, then the lowest id. An agent that already owns a task in `doing` gets that task back, with or without `--claim`, so each agent works on one task at a time.
 
 Task file names come from the title and keep letters of any script, so an Arabic title gives an Arabic file name. A task with a status the tool does not know (for example a typo) is listed under **Other status** on the board, and `check` reports it.
 
@@ -262,12 +262,12 @@ The file itself:
 | `## Checkout` | The items below it get the tag `checkout` |
 | `- Cart page`, `1. Cart page` or `- [ ] Cart page` | One task |
 | An indented list under an item | Acceptance notes on that task |
-| `- [x] Done item` | Skipped |
+| `- [x] Done item` | Skipped. An `[after n]` that points at it counts as done. |
 | `[high]` or `[low]` | The priority |
 | `[after 2]` | Depends on item 2 under the same heading |
 | `[after T-0004]` | Depends on an existing task |
 
-A heading in any language becomes the tag (`## الدفع` gives `#الدفع`). Every `[after ...]` is checked before anything is written, and a dry run checks them too. The whole split holds one lock, so two agents splitting the same file at once still add each item once. If a split stops half-way, run it again: it adds only what is missing.
+A heading in any language becomes the tag (`## الدفع` gives `#الدفع`). Every `[after ...]` is checked before anything is written, and a dry run checks them too. A relative path is read from the current folder first, then from the project root. The whole split holds one lock, so two agents splitting the same file at once still add each item once. The lock's time is refreshed while it is held, so a long split is not taken for a left-behind lock, and the board is written once at the end. If a split stops half-way, run it again: it adds only what is missing.
 
 Given this `requirements.md`:
 
@@ -403,7 +403,7 @@ OK: no secrets, no format problems.
 Several agents can run `agent-workflow` at the same moment on the same folder. These things are guaranteed:
 
 - **No lost updates.** Every change reads, changes and writes the file while holding `<file>.lock`. The lock is created with exclusive create (`O_EXCL`). The new text goes to a temp file that is then renamed over the old one, so readers never see a half-written file.
-- **Stale locks are removed safely.** A lock older than 15 seconds, or held by a process that no longer runs on the same machine, is removed by one waiting writer at a time. It is removed only if it has not changed since it was checked, so a lock that a live writer has just taken is never removed. A writer that waits more than 30 seconds stops with exit code 4.
+- **Stale locks are removed safely.** A lock not refreshed for 15 seconds, or held by a process that no longer runs on the same machine, is removed by one waiting writer at a time. It is removed only if it has not changed since it was checked, so a lock that a live writer has just taken is never removed. A writer that waits more than 30 seconds stops with exit code 4.
 - **Unique task ids.** Ids are reserved under one lock, so two agents adding tasks at once never get the same id.
 - **One claim winner.** When several agents claim the same task, exactly one gets it. The others get exit code 4. `task next --claim` moves on to the next ready task instead.
 - **Optimistic checks.** Every task has a `rev` number that goes up on each change. `--expect-rev <n>` on `task move` and `task note` fails with exit code 4 when someone changed the task since you read it:

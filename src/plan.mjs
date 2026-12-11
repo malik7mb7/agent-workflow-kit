@@ -13,11 +13,11 @@
 
 import { createHash } from "node:crypto";
 import { basename, join, resolve } from "node:path";
-import { readFileSync, statSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, statSync, realpathSync } from "node:fs";
 import { WorkflowError, EXIT, withLock } from "./fsx.mjs";
 import { isSecretFileName, findSecrets, describeSecrets } from "./secrets.mjs";
 import { slugify, relPath } from "./util.mjs";
-import { addTask, listTasks, normalizeId, updateTask } from "./tasks.mjs";
+import { addTask, listTasks, normalizeId, updateTask, writeBoard } from "./tasks.mjs";
 
 const MAX_BYTES = 1024 * 1024;
 const MAX_TITLE = 100;
@@ -26,6 +26,8 @@ export function fingerprint(text) {
   const norm = text.toLocaleLowerCase().replace(/\s+/g, " ").trim();
   return createHash("sha1").update(norm).digest("hex").slice(0, 8);
 }
+
+const DONE = Symbol("checked item");
 
 /** Parse requirement text into items: [{ title, notes, tag, priority, after, line, hash, index }]. */
 export function parseRequirements(text) {
@@ -62,6 +64,8 @@ export function parseRequirements(text) {
     if (item && item[1].length < 2) {
       indexInGroup++;
       if (item[2] && item[2].toLowerCase() === "x") {
+        // A checked item makes no task, but "[after n]" may still name it: that is satisfied.
+        groupItems.set(`${headingNo}#${indexInGroup}`, DONE);
         current = null;
         return;
       }
@@ -102,6 +106,7 @@ export function parseRequirements(text) {
     it.afterIds = [];
     for (const ref of it.after) {
       if (/^T-?\d+$/i.test(ref)) it.afterIds.push(normalizeId(ref));
+      else if (/^\d+$/.test(ref) && groupItems.get(`${it.group}#${Number(ref)}`) === DONE) continue;
       else if (/^\d+$/.test(ref) && groupItems.has(`${it.group}#${Number(ref)}`) && groupItems.get(`${it.group}#${Number(ref)}`) !== it) it.afterItems.push(groupItems.get(`${it.group}#${Number(ref)}`));
       else throw new WorkflowError(`line ${it.line}: [after ${ref}] does not match an item under the same heading.`, EXIT.USAGE);
     }
@@ -127,8 +132,10 @@ function readRequirements(file) {
 }
 
 /** Split a requirements file into tasks. With dryRun nothing is written. */
-export async function splitRequirements(p, file, { agent = "", dryRun = false, when = new Date() } = {}) {
-  const abs = resolve(p.root, file);
+export async function splitRequirements(p, file, { agent = "", dryRun = false, when = new Date(), cwd } = {}) {
+  // A relative path is read from the current folder first, then from the project root.
+  const fromCwd = cwd ? resolve(cwd, file) : null;
+  const abs = fromCwd && existsSync(fromCwd) ? fromCwd : resolve(p.root, file);
   const text = readRequirements(abs);
   const secrets = findSecrets(text);
   if (secrets.length) {
@@ -161,7 +168,7 @@ export async function splitRequirements(p, file, { agent = "", dryRun = false, w
         // Dependencies on items that already have an id are written with the task itself.
         const depends = [...it.afterIds, ...it.afterItems.map((x) => x.id).filter(Boolean)];
         const task = await addTask(p, {
-          title: row.title, priority: it.priority, tags: it.tag ? [it.tag] : [], agent, when,
+          title: row.title, priority: it.priority, tags: it.tag ? [it.tag] : [], agent, when, board: false,
           depends: [...new Set(depends)],
           body: row.notes.length ? `## Acceptance\n\n${row.notes.map((n) => `- ${n.replace(/^Accept: /, "")}`).join("\n")}` : "",
           source: `${shown}:${it.line} #${it.hash}`,
@@ -179,8 +186,10 @@ export async function splitRequirements(p, file, { agent = "", dryRun = false, w
           const add = deps.filter((d) => !t.depends.includes(d));
           if (!add.length) return false;
           t.depends.push(...add);
-        }, { agent, when });
+        }, { agent, when, board: false });
       }
+      // The board is written once at the end, not after every task.
+      await writeBoard(p);
     }
     return rows.map(({ item, ...rest }) => ({ ...rest, after: [...item.afterIds, ...item.afterItems.map((x) => x.id || `item ${x.index}`)] }));
   };

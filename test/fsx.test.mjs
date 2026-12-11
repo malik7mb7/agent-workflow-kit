@@ -90,7 +90,7 @@ test("atomicWrite leaves no temp files and replaces content", async (t) => {
 
 test("readText removes BOM and CRLF, and returns empty for a missing file", (t) => {
   const d = dir(t);
-  writeFileSync(join(d, "a.md"), "﻿a\r\nb\r\n");
+  writeFileSync(join(d, "a.md"), "\uFEFFa\r\nb\r\n");
   assert.equal(readText(join(d, "a.md")), "a\nb\n");
   assert.equal(readText(join(d, "none.md")), "");
 });

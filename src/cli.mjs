@@ -274,7 +274,7 @@ export async function run(argv, { cwd = process.cwd(), env = process.env, stdout
       if (sub !== "split" || !rest[0]) throw new WorkflowError("Use: plan split <requirements.md> [--dry-run]", EXIT.USAGE);
       // A secrets file is refused first, whoever asks.
       if (!args["dry-run"] && !isSecretFileName(rest[0])) checkAgent(agent);
-      const rows = await splitRequirements(p, rest[0], { agent, dryRun: Boolean(args["dry-run"]), when });
+      const rows = await splitRequirements(p, rest[0], { agent, dryRun: Boolean(args["dry-run"]), when, cwd });
       if (args.json) { json(rows); return EXIT.OK; }
       const fresh = rows.filter((r) => !r.existed).length;
       for (const r of rows) {
